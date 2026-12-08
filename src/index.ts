@@ -1,8 +1,10 @@
 import { Plugin } from "@opencode/plugin"
+import { homedir } from "os"
 
+const home = homedir()
 const XCODE_CWD_PREFIXES = [
-  "/Users/sdavid/Developer/XCode",
-  "/Users/sdavid/Library/Developer/Xcode/CodingAssistant",
+  `${home}/Developer/XCode`,
+  `${home}/Library/Developer/Xcode/CodingAssistant`,
 ]
 
 function isXcodeLaunch(dir: string | undefined): boolean {
