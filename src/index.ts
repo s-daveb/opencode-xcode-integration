@@ -1,8 +1,27 @@
 import { Plugin } from "@opencode/plugin"
 
+const XCODE_CWD_PREFIXES = [
+  "/Users/sdavid/Developer/XCode",
+  "/Users/sdavid/Library/Developer/Xcode/CodingAssistant",
+]
+
+function isXcodeLaunch(dir: string | undefined): boolean {
+  if (!dir) return false
+  const normalized = dir.replace(/\/+$/, "")
+  return XCODE_CWD_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
+  )
+}
+
 export default Plugin.define({
   id: "acp-session-options",
   async setup(ctx) {
+    const cwdCandidates = [ctx.location?.directory, process.cwd()]
+    const inXcode = cwdCandidates.some((dir) => isXcodeLaunch(dir))
+    if (!inXcode) {
+      return
+    }
+
     await ctx.command.transform((editor) => {
       editor.add({
         name: "acp_session_options",

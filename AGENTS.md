@@ -25,6 +25,7 @@
 - ACP returns per-session config options after `session/new`, `session/load`, `session/resume`, or `session/fork`: `model` (enabled models as `provider/model`, `#variant` sets effort), `effort` (thought level), and `mode` (visible primary agents).
 - To switch the model, send the ACP request `session/set_config_option` with `{ "sessionId": "...", "configId": "model", "value": "provider/model" }`; OpenCode then sends `config_option_update` to the client. `session/set_mode` also sets the agent.
 - Caveat: a command's frontmatter `model` only overrides the model for that command run; changing the session's active model requires the protocol call above, not just command metadata.
+- Scope: the plugin registers the command only when the ACP session's launch cwd is inside an Xcode context (`/Users/sdavid/Developer/XCode`, `/Users/sdavid/Library/Developer/Xcode/CodingAssistant`); the launch cwd is the deciding flag for whether `/acp_session_options` is defined.
 
 ## Key ACP facts
 
