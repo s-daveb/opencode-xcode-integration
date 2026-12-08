@@ -3,7 +3,6 @@ import { homedir } from "os"
 
 const home = homedir()
 const XCODE_CWD_PREFIXES = [
-  `${home}/Developer/XCode`,
   `${home}/Library/Developer/Xcode/CodingAssistant`,
 ]
 
