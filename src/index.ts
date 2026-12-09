@@ -9,7 +9,10 @@ const COMMAND = "acp_session_options"
 const TRAILING_COMMAND = new RegExp(`(?:^|\\n)[ \\t]*/${COMMAND}[ \\t]*$`)
 const POLL_MS = 1000
 const TIMEOUT_MS = 300_000
+const PAGE_SIZE = 8
 const BACK = "__back__"
+const NEXT = "__next__"
+const PREVIOUS = "__previous__"
 const DEFAULT_VARIANT = "default"
 
 type Ctx = Parameters<NonNullable<Parameters<typeof Plugin.define>[0]["setup"]>>[0]
@@ -86,13 +89,31 @@ async function ask(
   return undefined
 }
 
-function describeDraft(draft: Draft, providerNames: Map<string, string>): string {
-  const provider = providerNames.get(draft.providerID) ?? draft.providerID
-  const variant = draft.variant && draft.variant !== DEFAULT_VARIANT ? `#${draft.variant}` : ""
-  return `model=${provider}/${draft.modelID}${variant}, mode=${draft.agent ?? "default"}`
+// Shows `items` PAGE_SIZE at a time. Back returns BACK; a dismissed dialog returns undefined.
+async function pick(
+  ctx: Ctx,
+  sessionID: string,
+  title: string,
+  question: string,
+  key: string,
+  items: Option[],
+): Promise<string | undefined> {
+  const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE))
+  let page = 0
+  while (true) {
+    const start = page * PAGE_SIZE
+    const options: Option[] = items.slice(start, start + PAGE_SIZE)
+    const indicator = pages > 1 ? ` (${page + 1}/${pages})` : ""
+    if (page > 0) options.push({ value: PREVIOUS, label: "Previous", description: "Previous page" })
+    if (start + PAGE_SIZE < items.length) options.push({ value: NEXT, label: "Next", description: "Next page" })
+    options.push({ value: BACK, label: "Back", description: "Return to the main menu" })
+
+    const choice = await ask(ctx, sessionID, `${title}${indicator}`, question, key, options)
+    if (choice === NEXT) page++
+    else if (choice === PREVIOUS) page--
+    else return choice
+  }
 }
-
-
 
 async function runMenu(ctx: Ctx, sessionID: string): Promise<Outcome> {
   const session = await ctx.session.get({ sessionID })
@@ -106,13 +127,12 @@ async function runMenu(ctx: Ctx, sessionID: string): Promise<Outcome> {
 
   const fallback = (await ctx.model.default()) as any
   const initialModel = session.model ?? fallback?.data ?? fallback
-  const original: Draft = {
+  const draft: Draft = {
     providerID: initialModel?.providerID,
     modelID: initialModel?.id ?? initialModel?.modelID,
     variant: session.model?.variant,
     agent: session.agent ?? agents[0]?.id,
   }
-  const draft: Draft = { ...original }
 
   const modelName = (draft: Draft) => {
     const model = models.find((item) => item.providerID === draft.providerID && item.id === draft.modelID)
@@ -141,28 +161,22 @@ async function runMenu(ctx: Ctx, sessionID: string): Promise<Outcome> {
 
     if (action === "model") {
       const providerIDs = [...new Set(models.map((model) => model.providerID))]
-      const providerOptions: Option[] = [
-        ...providerIDs.map((providerID) => ({
-          value: providerID,
-          label: providerNames.get(providerID) ?? providerID,
-          description: `${models.filter((model) => model.providerID === providerID).length} models${providerID === draft.providerID ? " · current" : ""}`,
-        })),
-        { value: BACK, label: "Back" },
-      ]
-      const providerID = await ask(ctx, sessionID, "Model", "Choose a provider", "provider", providerOptions)
+      const providerOptions: Option[] = providerIDs.map((providerID) => ({
+        value: providerID,
+        label: providerNames.get(providerID) ?? providerID,
+        description: `${models.filter((model) => model.providerID === providerID).length} models${providerID === draft.providerID ? " · current" : ""}`,
+      }))
+      const providerID = await pick(ctx, sessionID, "Model", "Choose a provider", "provider", providerOptions)
       if (!providerID || providerID === BACK) continue
 
-      const modelOptions: Option[] = [
-        ...models
-          .filter((model) => model.providerID === providerID)
-          .map((model) => ({
-            value: model.id,
-            label: model.name,
-            description: providerID === draft.providerID && model.id === draft.modelID ? "current" : undefined,
-          })),
-        { value: BACK, label: "Back" },
-      ]
-      const modelID = await ask(
+      const modelOptions: Option[] = models
+        .filter((model) => model.providerID === providerID)
+        .map((model) => ({
+          value: model.id,
+          label: model.name,
+          description: providerID === draft.providerID && model.id === draft.modelID ? "current" : undefined,
+        }))
+      const modelID = await pick(
         ctx,
         sessionID,
         `Model · ${providerNames.get(providerID) ?? providerID}`,
@@ -182,35 +196,35 @@ async function runMenu(ctx: Ctx, sessionID: string): Promise<Outcome> {
 
     if (action === "effort") {
       const values = [...new Set([...variants, DEFAULT_VARIANT])]
-      const effortOptions: Option[] = [
-        ...values.map((value) => ({
-          value,
-          label: titleCase(value),
-          description: (draft.variant ?? DEFAULT_VARIANT) === value ? "current" : undefined,
-        })),
-        { value: BACK, label: "Back" },
-      ]
-      const effort = await ask(ctx, sessionID, "Effort", "Choose an effort level", "effort", effortOptions)
+      const effortOptions: Option[] = values.map((value) => ({
+        value,
+        label: titleCase(value),
+        description: (draft.variant ?? DEFAULT_VARIANT) === value ? "current" : undefined,
+      }))
+      const effort = await pick(ctx, sessionID, "Effort", "Choose an effort level", "effort", effortOptions)
       if (!effort || effort === BACK) continue
       draft.variant = effort === DEFAULT_VARIANT ? undefined : effort
       continue
     }
 
     if (action === "mode") {
-      const modeOptions: Option[] = [
-        ...agents.map((agent) => ({
-          value: agent.id,
-          label: agent.name ?? agent.id,
-          description: agent.id === draft.agent ? `${agent.description ?? ""} · current`.trim() : agent.description,
-        })),
-        { value: BACK, label: "Back" },
-      ]
-      const mode = await ask(ctx, sessionID, "Session mode", "Choose a mode", "mode", modeOptions)
+      const modeOptions: Option[] = agents.map((agent) => ({
+        value: agent.id,
+        label: agent.name ?? agent.id,
+        description: agent.id === draft.agent ? `${agent.description ?? ""} · current`.trim() : agent.description,
+      }))
+      const mode = await pick(ctx, sessionID, "Session mode", "Choose a mode", "mode", modeOptions)
       if (!mode || mode === BACK) continue
       draft.agent = mode
       continue
     }
   }
+}
+
+function describeDraft(draft: Draft, providerNames: Map<string, string>): string {
+  const provider = providerNames.get(draft.providerID) ?? draft.providerID
+  const variant = draft.variant && draft.variant !== DEFAULT_VARIANT ? `#${draft.variant}` : ""
+  return `model=${provider}/${draft.modelID}${variant}, mode=${draft.agent ?? "default"}`
 }
 
 async function applyDraft(ctx: Ctx, sessionID: string, draft: Draft): Promise<void> {
