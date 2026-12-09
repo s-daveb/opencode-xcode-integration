@@ -104,8 +104,8 @@ async function pick(
     const start = page * PAGE_SIZE
     const options: Option[] = items.slice(start, start + PAGE_SIZE)
     const indicator = pages > 1 ? ` (${page + 1}/${pages})` : ""
-    if (page > 0) options.push({ value: PREVIOUS, label: "Previous", description: "Previous page" })
     if (start + PAGE_SIZE < items.length) options.push({ value: NEXT, label: "Next", description: "Next page" })
+    if (page > 0) options.push({ value: PREVIOUS, label: "Previous", description: "Previous page" })
     options.push({ value: BACK, label: "Back", description: "Return to the main menu" })
 
     const choice = await ask(ctx, sessionID, `${title}${indicator}`, question, key, options)
