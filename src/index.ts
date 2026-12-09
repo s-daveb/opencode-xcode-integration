@@ -176,6 +176,7 @@ async function runMenu(ctx: Ctx, sessionID: string): Promise<Outcome> {
           label: model.name,
           description: providerID === draft.providerID && model.id === draft.modelID ? "current" : undefined,
         }))
+        .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }))
       const modelID = await pick(
         ctx,
         sessionID,
